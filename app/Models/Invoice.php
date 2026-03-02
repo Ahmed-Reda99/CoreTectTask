@@ -20,7 +20,12 @@ class Invoice extends Model
         'paid_at',
     ];
 
-    public static function booted(){
+    public static function booted()
+    {
+        static::addGlobalScope('tenant', function ($builder) {
+            $builder->where('tenant_id', auth()->user()->tenant_id);
+        });
+
         static::created(function ($invoice) {
             $year = date('Y');
             $month = date('m');

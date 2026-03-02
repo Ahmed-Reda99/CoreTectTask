@@ -7,13 +7,15 @@ use App\Dtos\RecordPaymentDTO;
 use App\Dtos\UpdateInvoiceDTO;
 use App\Enums\ContractStatus;
 use App\Enums\InvoiceStatus;
+use App\Exceptions\ContractNotActiveException;
+use App\Exceptions\InsufficientBalanceException;
+use App\Exceptions\InvoiceNotPendingOrPartiallyPaidException;
 use App\Models\Contract;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Repositories\ContractRepositoryInterface;
 use App\Repositories\InvoiceRepositoryInterface;
 use App\Repositories\PaymentRepositoryInterface;
-use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -30,18 +32,18 @@ class InvoiceService {
         return $this->invoiceRepo->getAll($filters);
     }
 
-    public function createInvoice(CreateInvoiceDTO $dto): Invoice | Exception
+    public function createInvoice(CreateInvoiceDTO $dto): Invoice | ContractNotActiveException
     {
         $contract = $this->contractRepo->findById($dto->contract_id);
         if($contract->status != ContractStatus::active->value)
-            throw new \Exception("An invoice cannot be created for a non-active contract");
+            throw new ContractNotActiveException();
 
         $taxAmount = $this->taxService->calculateTotalTaxAmount($dto->subtotal);
 
         return $this->invoiceRepo->create($dto, $taxAmount);
     }
 
-    public function recordPayment(RecordPaymentDTO $dto, Invoice $invoice): Payment | Exception
+    public function recordPayment(RecordPaymentDTO $dto, Invoice $invoice): Payment | InvoiceNotPendingOrPartiallyPaidException | InsufficientBalanceException
     {
         DB::beginTransaction();
 
@@ -49,10 +51,11 @@ class InvoiceService {
             // $invoice = $this->invoiceRepo->findById($dto->invoice_id);
 
             if(!in_array($invoice->status, [InvoiceStatus::pending->value, InvoiceStatus::partially_paid->value]))
-                throw new \Exception("A user can only record payments on invoices with pending || partially_paid status");
+                throw new InvoiceNotPendingOrPartiallyPaidException();
 
             if($dto->amount > $invoice->remaining_balance)
-                throw new \Exception("A payment cannot exceed the remaining balance of an invoice");
+                throw new InsufficientBalanceException();
+
             $payment = $this->paymentRepo->create($dto);
 
             if($payment->amount == $invoice->total)

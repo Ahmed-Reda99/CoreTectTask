@@ -19,6 +19,13 @@ class Contract extends Model
         'status',
     ];
 
+    public static function booted()
+    {
+        static::addGlobalScope('tenant', function ($builder) {
+            $builder->where('tenant_id', auth()->user()->tenant_id);
+        });
+    }
+
     public function invoices()
     {
         return $this->hasMany(Invoice::class);
